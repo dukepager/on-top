@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' https://open.spotify.com; frame-src https://open.spotify.com;">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 420px;
+      height: 260px;
+      background: transparent;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .window {
+      width: 420px;
+      height: 260px;
+      background: rgba(12, 12, 12, 0.88);
+      backdrop-filter: blur(48px) saturate(160%);
+      -webkit-backdrop-filter: blur(48px) saturate(160%);
+      border-radius: 0 0 14px 14px;
+      border: 1px solid rgba(255,255,255,0.06);
+      border-top: none;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.8);
+    }
+
+    /* ── Minimize bar (always visible) ── */
+    .min-bar {
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+    .app-name {
+      font-size: 11px;
+      font-weight: 500;
+      color: rgba(255,255,255,0.3);
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+    }
+    .win-btns {
+      display: flex;
+      gap: 6px;
+      -webkit-app-region: no-drag;
+    }
+    .win-btn {
+      width: 16px; height: 16px;
+      border: none; border-radius: 50%;
+      font-size: 9px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: opacity 0.15s;
+      color: transparent;
+    }
+    .win-btn:hover { color: rgba(0,0,0,0.6); }
+    .btn-minimize { background: rgba(255,255,255,0.15); }
+    .btn-minimize:hover { background: #f5a623; }
+    .btn-close    { background: rgba(255,255,255,0.1); }
+    .btn-close:hover    { background: #ff5f57; }
+
+    /* ── Content (hidden when minimized) ── */
+    .content { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      padding: 6px 10px 0;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .tab {
+      flex: 1; padding: 5px 0;
+      background: none; border: none; border-radius: 6px;
+      color: rgba(255,255,255,0.22);
+      font-size: 10px; font-weight: 500; letter-spacing: 0.3px;
+      cursor: pointer; transition: background 0.15s, color 0.15s;
+      font-family: inherit;
+    }
+    .tab:hover { color: rgba(255,255,255,0.5); background: rgba(255,255,255,0.04); }
+    .tab.active { color: rgba(255,255,255,0.8); background: rgba(255,255,255,0.08); }
+
+    /* Panels */
+    .panels { flex: 1; overflow: hidden; padding: 8px 10px 10px; display: flex; flex-direction: column; }
+    .panel { display: none; height: 100%; flex-direction: column; gap: 7px; }
+    .panel.active { display: flex; }
+
+    /* ── Spotify ── */
+
+    .spotify-controls {
+      display: flex; align-items: center;
+      gap: 8px; flex-shrink: 0;
+      background: rgba(255,255,255,0.04);
+      border-radius: 8px; padding: 8px 12px;
+    }
+    .ctrl-btn {
+      background: none; border: none;
+      color: rgba(255,255,255,0.35);
+      font-size: 14px; cursor: pointer;
+      padding: 3px 6px; border-radius: 4px;
+      transition: color 0.15s; font-family: inherit; flex-shrink: 0;
+    }
+    .ctrl-btn:hover { color: rgba(255,255,255,0.8); }
+    .ctrl-btn.play-pause {
+      font-size: 18px; color: rgba(255,255,255,0.7);
+    }
+    .ctrl-btn.play-pause:hover { color: #fff; }
+    .now-playing { flex: 1; text-align: center; overflow: hidden; }
+    .now-playing .track {
+      font-size: 11px; font-weight: 600;
+      color: rgba(255,255,255,0.8);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .now-playing .artist {
+      font-size: 10px; color: rgba(255,255,255,0.3);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+
+    /* ── Drop zones ── */
+    .drop-zone {
+      flex: none;
+      border: 1px dashed rgba(255,255,255,0.1);
+      border-radius: 7px;
+      display: flex; flex-direction: row;
+      align-items: center;
+      gap: 8px; cursor: pointer;
+      padding: 8px 12px;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .drop-zone.hovering { border-color: rgba(255,255,255,0.3); background: rgba(255,255,255,0.03); }
+    .drop-zone .dz-icon { font-size: 14px; opacity: 0.5; }
+    .drop-zone .dz-title { font-size: 11px; font-weight: 500; color: rgba(255,255,255,0.5); }
+    .drop-zone .dz-sub { font-size: 10px; color: rgba(255,255,255,0.2); }
+
+    /* Compact airdrop zone */
+    .airdrop-zone {
+      flex: none;
+      flex-direction: row;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 7px;
+    }
+    .airdrop-zone.hovering { border-color: rgba(10,132,255,0.5); background: rgba(10,132,255,0.04); }
+    .airdrop-zone .dz-icon { font-size: 14px; opacity: 0.5; }
+    .airdrop-zone .dz-title { font-size: 11px; }
+    .airdrop-zone .dz-sub { display: none; }
+
+    input[type="file"] { display: none; }
+
+    .file-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+    .file-item {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(255,255,255,0.04);
+      border-radius: 6px; padding: 5px 8px; font-size: 10px;
+    }
+    .fi-icon { font-size: 12px; flex-shrink: 0; }
+    .fi-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255,255,255,0.6); }
+    .fi-size { color: rgba(255,255,255,0.2); font-size: 9px; white-space: nowrap; }
+    .fi-action { color: rgba(255,255,255,0.3); font-size: 10px; flex-shrink: 0; }
+    .fi-remove { color: rgba(255,255,255,0.15); font-size: 10px; cursor: pointer; flex-shrink: 0; }
+    .fi-remove:hover { color: #ff453a; }
+
+    .btn-share {
+      width: 100%; background: rgba(10,132,255,0.2);
+      border: 1px solid rgba(10,132,255,0.3);
+      color: rgba(255,255,255,0.7); border-radius: 7px;
+      font-size: 11px; font-weight: 500; padding: 8px;
+      cursor: pointer; font-family: inherit;
+      transition: background 0.15s; flex-shrink: 0;
+    }
+    .btn-share:hover { background: rgba(10,132,255,0.35); color: #fff; }
+    .btn-share:disabled { background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.15); border-color: transparent; cursor: default; }
+
+    .note { font-size: 9px; color: rgba(255,255,255,0.15); text-align: center; flex-shrink: 0; }
+
+    /* Toast */
+    #toast {
+      position: fixed; bottom: 10px; left: 50%;
+      transform: translateX(-50%) translateY(4px);
+      background: rgba(30,30,30,0.95);
+      color: rgba(255,255,255,0.8); font-size: 10px;
+      padding: 5px 12px; border-radius: 20px;
+      opacity: 0; transition: opacity 0.2s, transform 0.2s;
+      pointer-events: none; white-space: nowrap;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    ::-webkit-scrollbar { width: 3px; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 2px; }
+  </style>
+</head>
+<body>
+<div class="window">
+
+  <!-- Always-visible title bar -->
+  <div class="min-bar">
+    <span class="app-name">On-Top</span>
+    <div class="win-btns">
+      <button class="win-btn btn-minimize" id="btn-minimize" title="Minimize">—</button>
+      <button class="win-btn btn-close" onclick="window.nook.close()" title="Close">✕</button>
+    </div>
+  </div>
+
+  <!-- Collapsible content -->
+  <div class="content" id="content">
+    <div class="tabs">
+      <button class="tab active" data-tab="spotify">Spotify</button>
+      <button class="tab" data-tab="files">Files</button>
+      <button class="tab" data-tab="airdrop">AirDrop</button>
+    </div>
+
+    <div class="panels">
+
+      <!-- Spotify -->
+      <div class="panel active" id="tab-spotify">
+        <div class="spotify-controls">
+          <button class="ctrl-btn" id="ctrl-prev">⏮</button>
+          <div class="now-playing">
+            <div class="track" id="np-track">—</div>
+            <div class="artist" id="np-artist">Not playing</div>
+          </div>
+          <button class="ctrl-btn play-pause" id="ctrl-play">⏯</button>
+          <button class="ctrl-btn" id="ctrl-next">⏭</button>
+        </div>
+      </div>
+
+      <!-- Files -->
+      <div class="panel" id="tab-files">
+        <div class="drop-zone" id="drop-zone">
+          <div class="dz-icon">📁</div>
+          <div class="dz-title">Drop files here</div>
+          <div class="dz-sub">or click to browse · moves to Downloads</div>
+        </div>
+        <input type="file" id="file-input" multiple />
+        <div class="file-list" id="file-list"></div>
+      </div>
+
+      <!-- AirDrop -->
+      <div class="panel" id="tab-airdrop">
+        <div class="drop-zone airdrop-zone" id="airdrop-zone">
+          <div class="dz-icon">📡</div>
+          <div class="dz-title">Drop files to AirDrop</div>
+          <div class="dz-sub">or click to choose</div>
+        </div>
+        <input type="file" id="airdrop-input" multiple />
+        <div class="file-list" id="airdrop-list"></div>
+        <button class="btn-share" id="airdrop-btn" disabled>Share via AirDrop</button>
+        <p class="note">Opens AirDrop share sheet</p>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
